@@ -134,7 +134,7 @@ if(up.length){const r2=await sb.from('sessions').upsert(up,{onConflict:'user_id,
 const r3=await sb.from('plan').select('data').maybeSingle();if(r3.error)throw r3.error;
 if(r3.data&&r3.data.data&&r3.data.data.days)plan=r3.data.data;else{const r4=await sb.from('plan').upsert({user_id:USER.id,data:plan});if(r4.error)throw r4.error}
 if(!S.touched)[S.w,S.d]=nextPos();persist();setSt('☁ sincronizado '+new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}))}
-catch(e){console.error(e);setSt('⚠ sin sincronizar')}
+catch(e){console.error(e);setSt('⚠ '+((e&&(e.message||e.details||e.hint||e.code))||'sin sincronizar'))}
 syncing=false;if(again){again=false;syncSoon()}}
 function keyHtml(){return`<div class="card"><b>Configuración</b><p class="mut">Pegá la clave pública (publishable) de tu proyecto de Supabase. Empieza con sb_publishable_. No uses la secreta.</p><input class="f" id="ky" placeholder="sb_publishable_..." autocomplete="off"><button data-a="savekey" class="on" style="width:100%;margin-top:10px">Guardar</button><p class="mut" style="color:var(--bad)">${esc(S.kerr||'')}</p></div>`}
 function saveKey(){const k=$('#ky').value.trim();let role='';try{role=JSON.parse(atob(k.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).role}catch(e){}
