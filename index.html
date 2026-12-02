@@ -38,6 +38,9 @@ select{width:100%;height:42px;border:1px solid var(--line);background:var(--card
 .hm table{font-size:12px}.hm td:first-child,.hm th:first-child{position:sticky;left:0;background:var(--card);min-width:120px;max-width:140px}.hm th[colspan]{background:var(--bg);color:var(--mut);font-size:11px}
 .c{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:5px;font-size:11px;background:transparent}.c.up{background:var(--okbg);color:var(--ok)}.c.dn{background:var(--badbg);color:var(--bad)}.c.eq{background:var(--line);color:var(--mut)}.c.nw{background:var(--accbg);color:var(--acc)}
 .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.set.up .st{background:var(--okbg)}.set.eq .st{background:var(--line)}.set.dn .st{background:var(--badbg)}.set.nw .st{background:var(--accbg)}
+.set.eq .chk{background:var(--mut);border-color:var(--mut)}.set.dn .chk{background:var(--bad);border-color:var(--bad)}.set.nw .chk{background:var(--acc);border-color:var(--acc)}
+.lb{font-size:11px;line-height:1.15;text-align:center;color:var(--mut)}.set.up .lb{color:var(--ok)}.set.dn .lb{color:var(--bad)}.set.nw .lb{color:var(--acc)}
 </style></head><body>
 <div id="app"><p class="mut">Cargando…</p></div><div id="rest"><span id="rt"></span><button data-a="rx">Listo</button></div>
 <script>
@@ -48,7 +51,12 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const key=(w,d)=>'w'+w+'-'+d,num=v=>(v===''||v==null)?null:(isNaN(Number(String(v).replace(',','.')))?null:Number(String(v).replace(',','.')));
 const f1=x=>String(Math.round(x*10)/10).replace('.',',');
-const rmOf=sets=>Math.max(0,...(sets||[]).filter(s=>s.ok&&s.kg!=null&&s.r).map(s=>s.kg*(1+s.r/30)));
+const RMF={epley:(w,r)=>w*(1+r/30),brzycki:(w,r)=>w*36/(37-r),wathan:(w,r)=>100*w/(48.8+53.8*Math.exp(-.075*r)),mayhew:(w,r)=>100*w/(52.2+41.9*Math.exp(-.055*r))};
+const RMN={avg:'Promedio de 4 fórmulas (recomendada)',epley:'Epley',brzycki:'Brzycki',wathan:'Wathan',mayhew:'Mayhew'};
+function est(w,r){r=Math.min(r,30);const f=(plan&&plan.cfg&&plan.cfg.rm)||'avg';return f=='avg'?(RMF.epley(w,r)+RMF.brzycki(w,r)+RMF.wathan(w,r)+RMF.mayhew(w,r))/4:RMF[f](w,r)}
+function rmSet(kg,r,name){const bw=plan&&plan.cfg&&plan.cfg.bw;return bw&&/dominada/i.test(name||'')?est(bw+kg,r)-bw:est(kg,r)}
+function rmBest(sets,name){let b={rm:0,r:0};for(const s of sets||[])if(s.ok&&s.kg!=null&&s.r){const x=rmSet(s.kg,s.r,name);if(x>b.rm)b={rm:x,r:s.r}}return b}
+const rmOf=(sets,name)=>rmBest(sets,name).rm;
 const fmt=sets=>(sets||[]).filter(s=>s.ok&&(s.kg!=null||s.r!=null)).map(s=>(s.kg==null?'–':f1(s.kg))+'×'+(s.r==null?'–':s.r)).join(' / ');
 function allEntries(){const o=[];for(const s of Object.values(logs))for(const[i,e]of Object.entries(s.ex||{}))o.push(Object.assign({w:s.w,d:s.d,date:s.date,i:+i},e));return o}
 function prevOf(name,w){let b=null;for(const e of allEntries())if(e.n===name&&e.w<w&&e.sets&&e.sets.some(s=>s.ok)&&(!b||e.w>b.w))b=e;return b}
@@ -57,7 +65,8 @@ function estado(sets,pv,a,swap){const c=(sets||[]).filter(s=>s.ok&&s.kg!=null&&s
 const p=pv.sets.filter(s=>s.ok&&s.kg!=null&&s.r);let up=0,dn=0;c.forEach((s,j)=>{const q=p[j]||p[p.length-1];if(!q)return;const d=(s.kg-q.kg)||(s.r-q.r);if(d>0)up++;else if(d<0)dn++});
 return up&&!dn?['▲ Progresó','ok']:dn&&!up?['▼ Empeoró','bad']:up&&dn?['≈ Mixto','']:['= Mantuvo','']}
 const filled=s=>!!s&&Object.values(s.ex||{}).some(e=>(e.sets||[]).some(x=>x.ok)||e.v);
-function nextPos(){for(let w=1;w<=12;w++)for(const d of plan.order)if(!filled(logs[key(w,d)]))return[w,d];return[12,'L2']}
+function dayDone(w,d){const s=logs[key(w,d)];if(!s||!s.ex)return false;const dd=PD(w)[d];if(dd.free)return Object.values(s.ex).some(e=>e.v);return dd.ex.every((e,i)=>{const en=s.ex[i];return en&&(en.sets||[]).some(x=>x.ok)})}
+function nextPos(){let W=0,Wu=0,mu=0;for(const s of Object.values(logs))if(filled(s)){if(s.w>W)W=s.w;if((s.u||0)>mu){mu=s.u;Wu=s.w}}if(mu>0)W=Wu;if(!W)return[1,plan.order[0]];let last=null,first=null;for(const d of plan.order){if(filled(logs[key(W,d)])&&!first)first=d;if(dayDone(W,d))last=d}return[W,last||first]}
 function sched(){persist();syncSoon()}
 function normPlan(p){if(!p.versions){p.versions=[{from:1,days:p.days}];delete p.days}p.versions.sort((a,b)=>a.from-b.from);return p}
 function planFor(w){let r=plan.versions[0];for(const x of plan.versions)if(x.from<=w)r=x;return r}
@@ -69,11 +78,14 @@ if(!dd.free){pv=prevOf(name,S.w);sets=((en&&en.sets)||[]).map(x=>Object.assign({
 return{i,e,en,name,pv,sets}})}
 function mut(i,fn){const dd=PD(S.w)[S.d],k=key(S.w,S.d),v=viewDay()[i];const doc=logs[k]?JSON.parse(JSON.stringify(logs[k])):{w:S.w,d:S.d,date:today(),ex:{}};doc.ex=doc.ex||{};
 const en=doc.ex[i]||{p:v.e.n,n:v.name};if(!dd.free)en.sets=v.sets;fn(en,doc);doc.ex[i]=en;if(!doc.date)doc.date=today();doc.u=Date.now();logs[k]=doc;sched(k)}
+function cmpSet(s,q,name){const a=rmSet(s.kg,s.r,name),b=rmSet(q.kg,q.r,name);if(a>0&&b>0)return st((a/b-1)*100);const d=(s.kg-q.kg)||(s.r-q.r);return d>0?'up':d<0?'dn':'eq'}
 function card(v){const e=v.e,i=v.i,dd=PD(S.w)[S.d];
 if(dd.free)return`<div class="card"><b>${esc(e.n)}</b><input class="f" data-f="n" data-i="${i}" value="${esc(v.name===e.n?'':v.name)}" placeholder="Tipo / ejercicio"><div class="row2"><input class="f" data-f="v" data-i="${i}" value="${esc(v.en&&v.en.v)}" placeholder="Min / series"><input class="f" data-f="note" data-i="${i}" value="${esc(v.en&&v.en.note)}" placeholder="Notas"></div></div>`;
 const est=estado(v.sets,v.pv,e.a,v.name!==e.n),sg=v.pv?sugg(v.pv.sets,e.a,e.b):'';
 let h=`<div class="card"><div class="h"><div><b>${esc(v.name)}</b>${v.name!==e.n?`<div class="mut">en lugar de ${esc(e.n)}</div>`:''}<div class="mut">${e.s}×${e.a}-${e.b} · Anterior: ${v.pv?esc(fmt(v.pv.sets)):'—'}</div></div><div>${est?`<span class="tag ${est[1]}">${est[0]}</span>`:''}</div></div>${sg?`<span class="tag">Hoy: ${sg}</span>`:''}`;
-v.sets.forEach((s,j)=>{h+=`<div class="set ${s.ok?'ok':''}"><span class="mut">S${j+1}</span><div class="st"><button data-a="k-" data-i="${i}" data-j="${j}">−</button><input inputmode="decimal" data-f="kg" data-i="${i}" data-j="${j}" value="${s.kg==null?'':String(s.kg).replace('.',',')}" placeholder="kg"><button data-a="k+" data-i="${i}" data-j="${j}">+</button></div><div class="st"><button data-a="r-" data-i="${i}" data-j="${j}">−</button><input inputmode="numeric" data-f="r" data-i="${i}" data-j="${j}" value="${s.r==null?'':s.r}" placeholder="reps"><button data-a="r+" data-i="${i}" data-j="${j}">+</button></div><button class="chk" data-a="ok" data-i="${i}" data-j="${j}">✓</button></div>`});
+const pq=v.pv?v.pv.sets.filter(x=>x.ok&&x.kg!=null&&x.r):[];
+v.sets.forEach((s,j)=>{let sc='';if(s.ok&&s.kg!=null&&s.r){const q=pq[j]||pq[pq.length-1];sc=q?cmpSet(s,q,v.name):'nw'}
+h+=`<div class="set ${s.ok?'ok':''} ${sc}"><span class="lb">S${j+1}${sc?'<br>'+({up:'▲',eq:'=',dn:'▼',nw:'●'})[sc]:''}</span><div class="st"><button data-a="k-" data-i="${i}" data-j="${j}">−</button><input inputmode="decimal" data-f="kg" data-i="${i}" data-j="${j}" value="${s.kg==null?'':String(s.kg).replace('.',',')}" placeholder="kg"><button data-a="k+" data-i="${i}" data-j="${j}">+</button></div><div class="st"><button data-a="r-" data-i="${i}" data-j="${j}">−</button><input inputmode="numeric" data-f="r" data-i="${i}" data-j="${j}" value="${s.r==null?'':s.r}" placeholder="reps"><button data-a="r+" data-i="${i}" data-j="${j}">+</button></div><button class="chk" data-a="ok" data-i="${i}" data-j="${j}">✓</button></div>`});
 h+=`<div class="mini"><button data-a="add" data-i="${i}">+ serie</button>${v.sets.length>1?`<button data-a="del" data-i="${i}">− serie</button>`:''}<button data-a="more" data-i="${i}">⇄ Cambio / nota${(v.en&&v.en.note)?' •':''}</button></div>`;
 if(S.open[i])h+=`<input class="f" list="exl" data-f="n" data-i="${i}" value="${esc(v.name===e.n?'':v.name)}" placeholder="Cambiar ejercicio (elegí o escribí)"><input class="f" data-f="note" data-i="${i}" value="${esc(v.en&&v.en.note)}" placeholder="Notas">`;
 return h+'</div>'}
@@ -81,16 +93,16 @@ function hoy(){const dd=PD(S.w)[S.d],k=key(S.w,S.d),s=logs[k];const vs=viewDay()
 const names=[...new Set([...(plan.list||[]),...allEntries().map(e=>e.n)])].sort();
 return`<div class="chips">${Array.from({length:12},(_,j)=>`<button data-a="w" data-v="${j+1}" class="${S.w==j+1?'on':''} ${plan.order.some(d=>filled(logs[key(j+1,d)]))?'dot':''}">S${j+1}</button>`).join('')}</div>
 <div class="chips">${plan.order.map(d=>`<button data-a="d" data-v="${d}" class="${S.d==d?'on':''} ${filled(logs[key(S.w,d)])?'dot':''}">${esc(PD(S.w)[d].name)}</button>`).join('')}</div>
-<div class="card"><div class="h"><b>${esc(dd.name)} · Semana ${S.w}</b><input type="date" data-f="date" value="${esc((s&&s.date)||today())}" style="border:1px solid var(--line);background:var(--bg);border-radius:8px;height:34px"></div>${tot?`<div class="bar"><i style="width:${ok/tot*100}%"></i></div><span class="mut">${ok}/${tot} series</span>`:''}</div>
+<div class="card"><div class="h"><b>${esc(dd.name)} · Semana ${S.w}</b><input type="date" data-f="date" value="${esc((s&&s.date)||today())}" style="border:1px solid var(--line);background:var(--bg);border-radius:8px;height:34px"></div>${tot?`<div class="bar"><i style="width:${ok/tot*100}%"></i></div><span class="mut">${ok}/${tot} series</span><div class="mut">Cada serie hecha se colorea contra la vez anterior: ▲ mejor · = igual · ▼ peor · ● primera vez</div>`:''}</div>
 ${vs.map(card).join('')}<datalist id="exl">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
-function hist(name){const m={};allEntries().filter(e=>e.n===name).forEach(e=>{const r=rmOf(e.sets);if(r>0&&(!m[e.w]||r>m[e.w].rm))m[e.w]={w:e.w,rm:r,sets:e.sets,date:e.date,p:e.p}});return Object.values(m).sort((a,b)=>a.w-b.w)}
+function hist(name){const m={};allEntries().filter(e=>e.n===name).forEach(e=>{const bb=rmBest(e.sets,e.n),r=bb.rm;if(r>0&&(!m[e.w]||r>m[e.w].rm))m[e.w]={w:e.w,rm:r,hi:bb.r>10,sets:e.sets,date:e.date,p:e.p}});return Object.values(m).sort((a,b)=>a.w-b.w)}
 function line(pts){if(!pts.length)return'<p class="mut">Sin datos todavía</p>';const W=320,H=150,p=26;let lo=Math.min(...pts.map(q=>q.y)),hi=Math.max(...pts.map(q=>q.y));if(hi-lo<1){lo-=1;hi+=1}const pd=(hi-lo)*.2;lo-=pd;hi+=pd;
 const X=w=>p+(w-1)*(W-p-12)/11,Y=y=>H-p-(y-lo)*(H-p-18)/(hi-lo);let g='';for(let w=1;w<=12;w++)g+=`<text x="${X(w)}" y="${H-8}" class="ax" text-anchor="middle">${w}</text>`;
 return`<svg viewBox="0 0 ${W} ${H}" class="ch">${g}<path class="ln" d="${pts.map((q,j)=>(j?'L':'M')+X(q.x).toFixed(1)+' '+Y(q.y).toFixed(1)).join('')}"/>${pts.map(q=>`<circle class="dt" cx="${X(q.x)}" cy="${Y(q.y)}" r="3.5"/><text class="ax" x="${X(q.x)}" y="${Y(q.y)-8}" text-anchor="middle">${f1(q.y)}</text>`).join('')}</svg>`}
 function bars(vals){const mx=Math.max(1,...vals),W=320,H=130,p=22,bw=(W-p-10)/12;return`<svg viewBox="0 0 ${W} ${H}" class="ch">${vals.map((v,j)=>{const h=v/mx*(H-p-16),x=p+j*bw;return`<rect class="bx" x="${x+3}" y="${H-p-h}" width="${bw-6}" height="${h}" rx="3"/><text class="ax" x="${x+bw/2}" y="${H-8}" text-anchor="middle">${j+1}</text>${v?`<text class="ax" x="${x+bw/2}" y="${H-p-h-3}" text-anchor="middle">${Math.round(v/100)/10}k</text>`:''}`}).join('')}</svg>`}
 function rangeOf(p){for(const v of plan.versions)for(const d of Object.values(v.days))for(const e of d.ex)if(e.n===p&&e.a)return e.a;return 0}
 const TH=1.5,fp=x=>(x>0?'+':'')+f1(x)+'%';
-function slotSeries(){const m={};for(const e of allEntries()){if(!e.sets)continue;const r=rmOf(e.sets);if(r<=0)continue;const k=e.d+'|'+e.p;(m[k]=m[k]||[]).push({w:e.w,rm:r,n:e.n,p:e.p,i:e.i})}for(const k in m)m[k].sort((x,y)=>x.w-y.w);return m}
+function slotSeries(){const m={};for(const e of allEntries()){if(!e.sets)continue;const r=rmOf(e.sets,e.n);if(r<=0)continue;const k=e.d+'|'+e.p;(m[k]=m[k]||[]).push({w:e.w,rm:r,n:e.n,p:e.p,i:e.i})}for(const k in m)m[k].sort((x,y)=>x.w-y.w);return m}
 function st(pc){return pc>TH?'up':pc<-TH?'dn':'eq'}
 function analisis(){const ss=slotSeries(),wk={},ws=new Set();
 for(const s of Object.values(ss))s.forEach((p,j)=>{ws.add(p.w);if(!j)return;const q=s[j-1];if(p.n!==q.n)return;const pc=(p.rm/q.rm-1)*100,a=wk[p.w]=wk[p.w]||{up:0,eq:0,dn:0,sum:0,n:0};a.n++;a.sum+=pc;a[st(pc)]++});
@@ -106,9 +118,9 @@ if(h)rows+=`<tr><th colspan="${maxW+1}">${esc(LD()[d].name)}</th></tr>`+h}
 const grid=`<div class="card"><b>Semáforo por ejercicio</b> <span class="mut">▲ mejoró · = igual · ▼ bajó · ● nuevo</span><div class="w hm"><table><tr><th></th>${Array.from({length:maxW},(_,j)=>`<th>${j+1}</th>`).join('')}</tr>${rows}</table></div></div>`;
 if(!BASIC.includes(S.sel))S.sel=BASIC[0];
 const cards=BASIC.map(b=>{const h=hist(b);if(!h.length)return`<button class="card mc ${S.sel==b?'on2':''}" data-a="sel" data-v="${esc(b)}"><div class="mut">${b}</div><div class="big">—</div></button>`;const i=h[0].rm,z=h[h.length-1].rm,pc=(z/i-1)*100,k=st(pc);return`<button class="card mc ${S.sel==b?'on2':''}" data-a="sel" data-v="${esc(b)}"><div class="mut">${b}</div><div class="big">${f1(z)}</div><div class="${k=='up'?'tag ok':k=='dn'?'tag bad':'tag'}">${fp(pc)} desde el inicio</div></button>`}).join('');
-const hs=hist(S.sel),trs=hs.map((x,j)=>{const es=estado(x.sets,j?hs[j-1]:null,rangeOf(x.p),x.p&&x.p!==S.sel);return`<tr><td>S${x.w}</td><td>${esc(fmt(x.sets))}</td><td><b>${f1(x.rm)}</b></td><td>${es?es[0]:''}</td></tr>`}).join('');
-const det=`<div class="card"><b>${esc(S.sel)}</b> <span class="mut">RM estimado por semana</span>${line(hs.map(x=>({x:x.w,y:x.rm})))}<div class="w"><table><tr><th>Sem</th><th>Series</th><th>RM</th><th>Estado</th></tr>${trs}</table></div></div>`;
-return verdict+glob+`<div class="grid">${cards}</div>`+det+grid+`<div class="card"><b>Datos</b><p class="mut">Se guardan en este navegador. Para pasarlos entre celu y compu: exportá el respaldo en uno e importalo en el otro (se queda con lo más reciente de cada sesión).</p>${SBON?'<div class="row2" style="margin-bottom:6px"><button data-a="sync">Sincronizar ahora</button><button data-a="logout">Cerrar sesión</button></div>':''}<div class="row2"><button data-a="exp">Exportar respaldo</button><button data-a="imp">Importar respaldo</button></div><button data-a="csv" style="width:100%;margin-top:6px">Exportar a CSV (análisis)</button><input id="impf" type="file" accept=".json" data-f="imp" hidden></div>`}
+const hs=hist(S.sel),trs=hs.map((x,j)=>{const es=estado(x.sets,j?hs[j-1]:null,rangeOf(x.p),x.p&&x.p!==S.sel);return`<tr><td>S${x.w}</td><td>${esc(fmt(x.sets))}</td><td><b>${x.hi?'~':''}${f1(x.rm)}</b></td><td>${es?es[0]:''}</td></tr>`}).join('');
+const det=`<div class="card"><b>${esc(S.sel)}</b> <span class="mut">RM estimado por semana</span>${line(hs.map(x=>({x:x.w,y:x.rm})))}<div class="w"><table><tr><th>Sem</th><th>Series</th><th>RM</th><th>Estado</th></tr>${trs}</table></div>${hs.some(x=>x.hi)?'<div class="mut">~ estimado con más de 10 reps (menos preciso)</div>':''}</div>`;
+return verdict+glob+`<div class="grid">${cards}</div>`+det+grid+`<div class="card"><b>Cálculo del RM</b><select data-f="cfgrm">${Object.entries(RMN).map(([k,n])=>`<option value="${k}" ${((plan.cfg&&plan.cfg.rm)||'avg')==k?'selected':''}>${n}</option>`).join('')}</select><div class="mut" style="margin-top:8px">Peso corporal en kg (opcional, solo para dominadas)</div><input class="f" inputmode="decimal" data-f="cfgbw" value="${plan.cfg&&plan.cfg.bw?String(plan.cfg.bw).replace('.',','):''}" placeholder="Sin cargar: se usa solo el lastre"><p class="mut">Con el peso corporal cargado, las dominadas se calculan sobre peso corporal + lastre y el resultado se muestra en kg de lastre. Cambiar esto recalcula todo el historial.</p></div><div class="card"><b>Datos</b><p class="mut">Se guardan en este navegador. Para pasarlos entre celu y compu: exportá el respaldo en uno e importalo en el otro (se queda con lo más reciente de cada sesión).</p>${SBON?'<div class="row2" style="margin-bottom:6px"><button data-a="sync">Sincronizar ahora</button><button data-a="logout">Cerrar sesión</button></div>':''}<div class="row2"><button data-a="exp">Exportar respaldo</button><button data-a="imp">Importar respaldo</button></div><button data-a="csv" style="width:100%;margin-top:6px">Exportar a CSV (análisis)</button><input id="impf" type="file" accept=".json" data-f="imp" hidden></div>`}
 function curPW(){const d=S.rd||'U1';return Math.min(12,Math.max(1,S.pw||(filled(logs[key(S.w,d)])?S.w+1:S.w)))}
 function rutina(){const rd=S.rd||'U1',pw=curPW(),days=PD(pw),dd=days[rd],names=[...new Set([...(plan.list||[]),...dd.ex.map(e=>e.n)])].sort(),vs=plan.versions.filter(v=>v.from>1);
 return`<div class="card"><b>Editar rutina</b><p class="mut">Los cambios valen desde la semana elegida en adelante. Lo anterior queda como estaba y conserva su historial.</p>
@@ -147,6 +159,7 @@ document.addEventListener('change',ev=>{const t=ev.target,f=t.dataset.f;if(!f)re
 if(f=='imp'){importFile(t.files[0]);t.value='';return}
 if(f=='sel'){S.sel=t.value;render();return}
 if(f=='date'){const k=key(S.w,S.d),doc=logs[k]?JSON.parse(JSON.stringify(logs[k])):{w:S.w,d:S.d,ex:{}};doc.date=t.value;doc.u=Date.now();logs[k]=doc;sched(k);return}
+if(f=='cfgrm'||f=='cfgbw'){plan.cfg=plan.cfg||{};if(f=='cfgrm')plan.cfg.rm=t.value;else plan.cfg.bw=num(t.value)||null;plan.u=Date.now();persist();syncSoon();render();return}
 if(f=='pw'){S.pw=+t.value;render();return}
 if(f=='pn'||f=='ps'||f=='pa'||f=='pb'){const rd=S.rd||'U1',ix=+t.dataset.i,val=t.value;editPlan(curPW(),ds=>{const e=ds[rd].ex[ix];if(f=='pn'){e.n=val.trim()||e.n;if(plan.list&&!plan.list.includes(e.n))plan.list.push(e.n)}else{const k=f=='ps'?'s':f,n=Math.max(1,Math.min(f=='ps'?10:60,parseInt(val)||e[k]));if(f=='ps')e.s=n;else if(f=='pa'){e.a=n;if(e.b<n)e.b=n}else e.b=Math.max(n,e.a)}});render();return}
 const i=+t.dataset.i,j=+t.dataset.j;
