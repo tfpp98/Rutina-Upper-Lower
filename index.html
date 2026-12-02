@@ -37,6 +37,7 @@ select{width:100%;height:42px;border:1px solid var(--line);background:var(--card
 .big.ok{color:var(--ok)}.big.bad{color:var(--bad)}.mc{text-align:left;display:block;height:auto;padding:12px}.mc.on2{border-color:var(--acc);background:var(--accbg)}
 .hm table{font-size:12px}.hm td:first-child,.hm th:first-child{position:sticky;left:0;background:var(--card);min-width:120px;max-width:140px}.hm th[colspan]{background:var(--bg);color:var(--mut);font-size:11px}
 .c{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:5px;font-size:11px;background:transparent}.c.up{background:var(--okbg);color:var(--ok)}.c.dn{background:var(--badbg);color:var(--bad)}.c.eq{background:var(--line);color:var(--mut)}.c.nw{background:var(--accbg);color:var(--acc)}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 </style></head><body>
 <div id="app"><p class="mut">Cargando…</p></div><div id="rest"><span id="rt"></span><button data-a="rx">Listo</button></div>
 <script>
@@ -58,12 +59,17 @@ return up&&!dn?['▲ Progresó','ok']:dn&&!up?['▼ Empeoró','bad']:up&&dn?['�
 const filled=s=>!!s&&Object.values(s.ex||{}).some(e=>(e.sets||[]).some(x=>x.ok)||e.v);
 function nextPos(){for(let w=1;w<=12;w++)for(const d of plan.order)if(!filled(logs[key(w,d)]))return[w,d];return[12,'L2']}
 function sched(){persist();syncSoon()}
-function viewDay(){const dd=plan.days[S.d],s=logs[key(S.w,S.d)];return dd.ex.map((e,i)=>{const en=s&&s.ex&&s.ex[i];const name=(en&&en.n)||e.n;let pv=null,sets=null;
+function normPlan(p){if(!p.versions){p.versions=[{from:1,days:p.days}];delete p.days}p.versions.sort((a,b)=>a.from-b.from);return p}
+function planFor(w){let r=plan.versions[0];for(const x of plan.versions)if(x.from<=w)r=x;return r}
+const PD=w=>planFor(w).days,LD=()=>plan.versions[plan.versions.length-1].days;
+function editPlan(w,fn){let cur=plan.versions.find(x=>x.from==w);if(!cur)cur={from:w,days:JSON.parse(JSON.stringify(planFor(w).days))};
+plan.versions=plan.versions.filter(x=>x.from<w).concat([cur]);fn(cur.days);plan.u=Date.now();persist();syncSoon()}
+function viewDay(){const dd=PD(S.w)[S.d],s=logs[key(S.w,S.d)];return dd.ex.map((e,i)=>{const en=s&&s.ex&&s.ex[i];const name=(en&&en.n)||e.n;let pv=null,sets=null;
 if(!dd.free){pv=prevOf(name,S.w);sets=((en&&en.sets)||[]).map(x=>Object.assign({},x));const ps=pv?pv.sets.filter(x=>x.ok):[];while(sets.length<e.s){const q=ps[sets.length]||ps[ps.length-1];sets.push({kg:q?q.kg:null,r:q?q.r:null,ok:false})}}
 return{i,e,en,name,pv,sets}})}
-function mut(i,fn){const dd=plan.days[S.d],k=key(S.w,S.d),v=viewDay()[i];const doc=logs[k]?JSON.parse(JSON.stringify(logs[k])):{w:S.w,d:S.d,date:today(),ex:{}};doc.ex=doc.ex||{};
+function mut(i,fn){const dd=PD(S.w)[S.d],k=key(S.w,S.d),v=viewDay()[i];const doc=logs[k]?JSON.parse(JSON.stringify(logs[k])):{w:S.w,d:S.d,date:today(),ex:{}};doc.ex=doc.ex||{};
 const en=doc.ex[i]||{p:v.e.n,n:v.name};if(!dd.free)en.sets=v.sets;fn(en,doc);doc.ex[i]=en;if(!doc.date)doc.date=today();doc.u=Date.now();logs[k]=doc;sched(k)}
-function card(v){const e=v.e,i=v.i,dd=plan.days[S.d];
+function card(v){const e=v.e,i=v.i,dd=PD(S.w)[S.d];
 if(dd.free)return`<div class="card"><b>${esc(e.n)}</b><input class="f" data-f="n" data-i="${i}" value="${esc(v.name===e.n?'':v.name)}" placeholder="Tipo / ejercicio"><div class="row2"><input class="f" data-f="v" data-i="${i}" value="${esc(v.en&&v.en.v)}" placeholder="Min / series"><input class="f" data-f="note" data-i="${i}" value="${esc(v.en&&v.en.note)}" placeholder="Notas"></div></div>`;
 const est=estado(v.sets,v.pv,e.a,v.name!==e.n),sg=v.pv?sugg(v.pv.sets,e.a,e.b):'';
 let h=`<div class="card"><div class="h"><div><b>${esc(v.name)}</b>${v.name!==e.n?`<div class="mut">en lugar de ${esc(e.n)}</div>`:''}<div class="mut">${e.s}×${e.a}-${e.b} · Anterior: ${v.pv?esc(fmt(v.pv.sets)):'—'}</div></div><div>${est?`<span class="tag ${est[1]}">${est[0]}</span>`:''}</div></div>${sg?`<span class="tag">Hoy: ${sg}</span>`:''}`;
@@ -71,10 +77,10 @@ v.sets.forEach((s,j)=>{h+=`<div class="set ${s.ok?'ok':''}"><span class="mut">S$
 h+=`<div class="mini"><button data-a="add" data-i="${i}">+ serie</button>${v.sets.length>1?`<button data-a="del" data-i="${i}">− serie</button>`:''}<button data-a="more" data-i="${i}">⇄ Cambio / nota${(v.en&&v.en.note)?' •':''}</button></div>`;
 if(S.open[i])h+=`<input class="f" list="exl" data-f="n" data-i="${i}" value="${esc(v.name===e.n?'':v.name)}" placeholder="Cambiar ejercicio (elegí o escribí)"><input class="f" data-f="note" data-i="${i}" value="${esc(v.en&&v.en.note)}" placeholder="Notas">`;
 return h+'</div>'}
-function hoy(){const dd=plan.days[S.d],k=key(S.w,S.d),s=logs[k];const vs=viewDay();let tot=0,ok=0;vs.forEach(v=>{if(v.sets){tot+=v.sets.length;ok+=v.sets.filter(x=>x.ok).length}});
+function hoy(){const dd=PD(S.w)[S.d],k=key(S.w,S.d),s=logs[k];const vs=viewDay();let tot=0,ok=0;vs.forEach(v=>{if(v.sets){tot+=v.sets.length;ok+=v.sets.filter(x=>x.ok).length}});
 const names=[...new Set([...(plan.list||[]),...allEntries().map(e=>e.n)])].sort();
 return`<div class="chips">${Array.from({length:12},(_,j)=>`<button data-a="w" data-v="${j+1}" class="${S.w==j+1?'on':''} ${plan.order.some(d=>filled(logs[key(j+1,d)]))?'dot':''}">S${j+1}</button>`).join('')}</div>
-<div class="chips">${plan.order.map(d=>`<button data-a="d" data-v="${d}" class="${S.d==d?'on':''} ${filled(logs[key(S.w,d)])?'dot':''}">${esc(plan.days[d].name)}</button>`).join('')}</div>
+<div class="chips">${plan.order.map(d=>`<button data-a="d" data-v="${d}" class="${S.d==d?'on':''} ${filled(logs[key(S.w,d)])?'dot':''}">${esc(PD(S.w)[d].name)}</button>`).join('')}</div>
 <div class="card"><div class="h"><b>${esc(dd.name)} · Semana ${S.w}</b><input type="date" data-f="date" value="${esc((s&&s.date)||today())}" style="border:1px solid var(--line);background:var(--bg);border-radius:8px;height:34px"></div>${tot?`<div class="bar"><i style="width:${ok/tot*100}%"></i></div><span class="mut">${ok}/${tot} series</span>`:''}</div>
 ${vs.map(card).join('')}<datalist id="exl">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
 function hist(name){const m={};allEntries().filter(e=>e.n===name).forEach(e=>{const r=rmOf(e.sets);if(r>0&&(!m[e.w]||r>m[e.w].rm))m[e.w]={w:e.w,rm:r,sets:e.sets,date:e.date,p:e.p}});return Object.values(m).sort((a,b)=>a.w-b.w)}
@@ -82,9 +88,9 @@ function line(pts){if(!pts.length)return'<p class="mut">Sin datos todavía</p>';
 const X=w=>p+(w-1)*(W-p-12)/11,Y=y=>H-p-(y-lo)*(H-p-18)/(hi-lo);let g='';for(let w=1;w<=12;w++)g+=`<text x="${X(w)}" y="${H-8}" class="ax" text-anchor="middle">${w}</text>`;
 return`<svg viewBox="0 0 ${W} ${H}" class="ch">${g}<path class="ln" d="${pts.map((q,j)=>(j?'L':'M')+X(q.x).toFixed(1)+' '+Y(q.y).toFixed(1)).join('')}"/>${pts.map(q=>`<circle class="dt" cx="${X(q.x)}" cy="${Y(q.y)}" r="3.5"/><text class="ax" x="${X(q.x)}" y="${Y(q.y)-8}" text-anchor="middle">${f1(q.y)}</text>`).join('')}</svg>`}
 function bars(vals){const mx=Math.max(1,...vals),W=320,H=130,p=22,bw=(W-p-10)/12;return`<svg viewBox="0 0 ${W} ${H}" class="ch">${vals.map((v,j)=>{const h=v/mx*(H-p-16),x=p+j*bw;return`<rect class="bx" x="${x+3}" y="${H-p-h}" width="${bw-6}" height="${h}" rx="3"/><text class="ax" x="${x+bw/2}" y="${H-8}" text-anchor="middle">${j+1}</text>${v?`<text class="ax" x="${x+bw/2}" y="${H-p-h-3}" text-anchor="middle">${Math.round(v/100)/10}k</text>`:''}`}).join('')}</svg>`}
-function rangeOf(p){for(const d of Object.values(plan.days))for(const e of d.ex)if(e.n===p)return e.a||0;return 0}
+function rangeOf(p){for(const v of plan.versions)for(const d of Object.values(v.days))for(const e of d.ex)if(e.n===p&&e.a)return e.a;return 0}
 const TH=1.5,fp=x=>(x>0?'+':'')+f1(x)+'%';
-function slotSeries(){const m={};for(const e of allEntries()){if(!e.sets)continue;const r=rmOf(e.sets);if(r<=0)continue;const k=e.d+'|'+e.i;(m[k]=m[k]||[]).push({w:e.w,rm:r,n:e.n,p:e.p})}for(const k in m)m[k].sort((x,y)=>x.w-y.w);return m}
+function slotSeries(){const m={};for(const e of allEntries()){if(!e.sets)continue;const r=rmOf(e.sets);if(r<=0)continue;const k=e.d+'|'+e.p;(m[k]=m[k]||[]).push({w:e.w,rm:r,n:e.n,p:e.p,i:e.i})}for(const k in m)m[k].sort((x,y)=>x.w-y.w);return m}
 function st(pc){return pc>TH?'up':pc<-TH?'dn':'eq'}
 function analisis(){const ss=slotSeries(),wk={},ws=new Set();
 for(const s of Object.values(ss))s.forEach((p,j)=>{ws.add(p.w);if(!j)return;const q=s[j-1];if(p.n!==q.n)return;const pc=(p.rm/q.rm-1)*100,a=wk[p.w]=wk[p.w]||{up:0,eq:0,dn:0,sum:0,n:0};a.n++;a.sum+=pc;a[st(pc)]++});
@@ -94,16 +100,27 @@ if(a){m=a.sum/a.n;v=m>.5&&a.up>=a.dn?['▲ Estás progresando','ok']:m<-.5&&a.dn
 const ses=lw?plan.order.filter(d=>filled(logs[key(lw,d)])).length:0;
 const verdict=`<div class="card"><div class="mut">${lw?'Semana '+lw+' vs. la vez anterior':''}</div><div class="big ${v[1]}">${v[0]}</div>${a?`<div class="mut">Fuerza promedio ${fp(m)} · ${a.n} ejercicios comparados · sesiones ${ses}/${plan.order.length}</div><span class="tag ok">▲ ${a.up}</span><span class="tag">= ${a.eq}</span><span class="tag bad">▼ ${a.dn}</span>`:''}</div>`;
 const glob=`<div class="card"><b>Fuerza global</b> <span class="mut">(inicio = 100)</span>${line(pts)}${pts.length>1?`<div class="mut">Hoy ${f1(idx)} · ${fp(idx-100)} desde la semana ${w0}. La última semana puede estar incompleta.</div>`:''}</div>`;
-let rows='';for(const d of plan.order){if(plan.days[d].free)continue;let h='';plan.days[d].ex.forEach((e,i)=>{const s=ss[d+'|'+i];if(!s)return;let c='';for(let w=1;w<=maxW;w++){const j=s.findIndex(p=>p.w==w);let x='<span class="c"></span>';if(j>=0){const p=s[j],q=s[j-1];if(!q||q.n!==p.n)x='<span class="c nw">●</span>';else{const k=st((p.rm/q.rm-1)*100);x=`<span class="c ${k}">${k=='up'?'▲':k=='dn'?'▼':'='}</span>`}}c+='<td>'+x+'</td>'}h+=`<tr><td>${esc(e.n)}</td>${c}</tr>`});if(h)rows+=`<tr><th colspan="${maxW+1}">${esc(plan.days[d].name)}</th></tr>`+h}
+let rows='';for(const d of plan.order){if(LD()[d].free)continue;const ks=Object.keys(ss).filter(k=>k.startsWith(d+'|')).sort((x,y)=>ss[x][0].i-ss[y][0].i||ss[x][0].w-ss[y][0].w);let h='';
+ks.forEach(k=>{const s=ss[k];let c='';for(let w=1;w<=maxW;w++){const j=s.findIndex(p=>p.w==w);let x='<span class="c"></span>';if(j>=0){const p=s[j],q=s[j-1];if(!q||q.n!==p.n)x='<span class="c nw">●</span>';else{const z=st((p.rm/q.rm-1)*100);x=`<span class="c ${z}">${z=='up'?'▲':z=='dn'?'▼':'='}</span>`}}c+='<td>'+x+'</td>'}h+=`<tr><td>${esc(s[0].p)}</td>${c}</tr>`});
+if(h)rows+=`<tr><th colspan="${maxW+1}">${esc(LD()[d].name)}</th></tr>`+h}
 const grid=`<div class="card"><b>Semáforo por ejercicio</b> <span class="mut">▲ mejoró · = igual · ▼ bajó · ● nuevo</span><div class="w hm"><table><tr><th></th>${Array.from({length:maxW},(_,j)=>`<th>${j+1}</th>`).join('')}</tr>${rows}</table></div></div>`;
 if(!BASIC.includes(S.sel))S.sel=BASIC[0];
 const cards=BASIC.map(b=>{const h=hist(b);if(!h.length)return`<button class="card mc ${S.sel==b?'on2':''}" data-a="sel" data-v="${esc(b)}"><div class="mut">${b}</div><div class="big">—</div></button>`;const i=h[0].rm,z=h[h.length-1].rm,pc=(z/i-1)*100,k=st(pc);return`<button class="card mc ${S.sel==b?'on2':''}" data-a="sel" data-v="${esc(b)}"><div class="mut">${b}</div><div class="big">${f1(z)}</div><div class="${k=='up'?'tag ok':k=='dn'?'tag bad':'tag'}">${fp(pc)} desde el inicio</div></button>`}).join('');
 const hs=hist(S.sel),trs=hs.map((x,j)=>{const es=estado(x.sets,j?hs[j-1]:null,rangeOf(x.p),x.p&&x.p!==S.sel);return`<tr><td>S${x.w}</td><td>${esc(fmt(x.sets))}</td><td><b>${f1(x.rm)}</b></td><td>${es?es[0]:''}</td></tr>`}).join('');
 const det=`<div class="card"><b>${esc(S.sel)}</b> <span class="mut">RM estimado por semana</span>${line(hs.map(x=>({x:x.w,y:x.rm})))}<div class="w"><table><tr><th>Sem</th><th>Series</th><th>RM</th><th>Estado</th></tr>${trs}</table></div></div>`;
 return verdict+glob+`<div class="grid">${cards}</div>`+det+grid+`<div class="card"><b>Datos</b><p class="mut">Se guardan en este navegador. Para pasarlos entre celu y compu: exportá el respaldo en uno e importalo en el otro (se queda con lo más reciente de cada sesión).</p>${SBON?'<div class="row2" style="margin-bottom:6px"><button data-a="sync">Sincronizar ahora</button><button data-a="logout">Cerrar sesión</button></div>':''}<div class="row2"><button data-a="exp">Exportar respaldo</button><button data-a="imp">Importar respaldo</button></div><button data-a="csv" style="width:100%;margin-top:6px">Exportar a CSV (análisis)</button><input id="impf" type="file" accept=".json" data-f="imp" hidden></div>`}
+function curPW(){const d=S.rd||'U1';return Math.min(12,Math.max(1,S.pw||(filled(logs[key(S.w,d)])?S.w+1:S.w)))}
+function rutina(){const rd=S.rd||'U1',pw=curPW(),days=PD(pw),dd=days[rd],names=[...new Set([...(plan.list||[]),...dd.ex.map(e=>e.n)])].sort(),vs=plan.versions.filter(v=>v.from>1);
+return`<div class="card"><b>Editar rutina</b><p class="mut">Los cambios valen desde la semana elegida en adelante. Lo anterior queda como estaba y conserva su historial.</p>
+<div class="chips">${plan.order.filter(d=>!days[d].free).map(d=>`<button data-a="rd" data-v="${d}" class="${rd==d?'on':''}">${esc(days[d].name)}</button>`).join('')}</div>
+<div class="mut">Desde la semana</div><select data-f="pw">${Array.from({length:12},(_,j)=>`<option value="${j+1}" ${pw==j+1?'selected':''}>Semana ${j+1}${j>0&&planFor(j+1).from==j+1?' (con cambios)':''}</option>`).join('')}</select>
+${filled(logs[key(pw,rd)])?'<p class="mut" style="color:var(--bad)">Ya cargaste este día en esa semana: para cambiar ejercicios usá una semana posterior y no se desordena lo cargado.</p>':''}</div>
+${dd.ex.map((e,i)=>`<div class="card"><input class="f" style="margin-top:0" list="exl2" data-f="pn" data-i="${i}" value="${esc(e.n)}"><div class="row3"><div><div class="mut">Series</div><input class="f" inputmode="numeric" data-f="ps" data-i="${i}" value="${e.s}"></div><div><div class="mut">Reps mín</div><input class="f" inputmode="numeric" data-f="pa" data-i="${i}" value="${e.a}"></div><div><div class="mut">Reps máx</div><input class="f" inputmode="numeric" data-f="pb" data-i="${i}" value="${e.b}"></div></div><div class="mini"><button data-a="pu" data-i="${i}">↑</button><button data-a="pd" data-i="${i}">↓</button><button data-a="px" data-i="${i}">Quitar</button></div></div>`).join('')}
+<button data-a="padd" style="width:100%;margin-bottom:10px">+ Agregar ejercicio</button><datalist id="exl2">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+${vs.length?`<div class="card"><b>Cambios guardados</b>${vs.map(v=>`<div class="h" style="margin-top:8px"><span>Desde la semana ${v.from}</span><button data-a="pundo" data-v="${v.from}">Deshacer</button></div>`).join('')}</div>`:''}`}
 function render(){const a=$('#app');if(SB_URL&&!SB_KEY){a.innerHTML=keyHtml();return}if(SBON&&!USER){a.innerHTML=loginHtml();return}if(!db&&window.__nodb){a.innerHTML='<p class="mut">No se pudo conectar la base de datos. Abrí esta página desde claude.ai para que se guarden y sincronicen los datos.</p>';return}
 if(!plan){a.innerHTML=`<p class="mut">${S.nop?'Todavía no hay plan cargado.':'Cargando…'}</p>`;return}
-a.innerHTML=(S.nostore?'<p class="mut" style="color:var(--bad)">Este navegador no permite guardar datos: no se va a conservar nada. Probá fuera de modo privado.</p>':'')+`<div class="mut" style="text-align:right;margin:0 2px 4px">${S.sy||(SBON?'':'Solo local')}</div><div class="tabs"><button data-a="t" data-v="hoy" class="${S.tab=='hoy'?'on':''}">Hoy</button><button data-a="t" data-v="ana" class="${S.tab=='ana'?'on':''}">Análisis</button></div>`+(S.tab=='hoy'?hoy():analisis())}
+a.innerHTML=(S.nostore?'<p class="mut" style="color:var(--bad)">Este navegador no permite guardar datos: no se va a conservar nada. Probá fuera de modo privado.</p>':'')+`<div class="mut" style="text-align:right;margin:0 2px 4px">${S.sy||(SBON?'':'Solo local')}</div><div class="tabs"><button data-a="t" data-v="hoy" class="${S.tab=='hoy'?'on':''}">Hoy</button><button data-a="t" data-v="ana" class="${S.tab=='ana'?'on':''}">Análisis</button><button data-a="t" data-v="rut" class="${S.tab=='rut'?'on':''}">Rutina</button></div>`+(S.tab=='hoy'?hoy():S.tab=='rut'?rutina():analisis())}
 function tick(){const l=Math.ceil((S.rest-Date.now())/1000),r=$('#rest');if(l<=0){r.style.display='none';return}r.style.display='flex';$('#rt').textContent='Descanso '+Math.floor(l/60)+':'+String(l%60).padStart(2,'0')}
 setInterval(()=>{if(S.rest)tick()},500);
 function dl(n,x,ty){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:ty}));a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
@@ -113,7 +130,12 @@ function csv(){const q=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"';const 
 allEntries().sort((a,b)=>a.w-b.w||plan.order.indexOf(a.d)-plan.order.indexOf(b.d)||a.i-b.i).forEach(e=>{if(e.sets)e.sets.forEach((s,j)=>{if(s.ok)o.push([e.w,e.d,e.date,e.n,e.p,j+1,s.kg,s.r,'',e.note].map(q).join(','))});else o.push([e.w,e.d,e.date,e.n,e.p,'','','',e.v,e.note].map(q).join(','))});
 dl('entrenamiento.csv','\ufeff'+o.join('\n'),'text/csv')}
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;S.touched=1;const a=b.dataset.a,i=+b.dataset.i,j=+b.dataset.j,v=b.dataset.v;
-if(a=='t'){S.tab=v}else if(a=='w'){S.w=+v}else if(a=='d'){S.d=v}else if(a=='rx'){S.rest=0;$('#rest').style.display='none'}else if(a=='csv'){csv();return}else if(a=='exp'){expJson();return}else if(a=='sel'){S.sel=v}else if(a=='savekey'){saveKey();return}else if(a=='login'){doLogin();return}else if(a=='logout'){doLogout();return}else if(a=='sync'){syncNow();return}else if(a=='imp'){$('#impf').click();return}
+if(a=='t'){S.tab=v}else if(a=='w'){S.w=+v}else if(a=='d'){S.d=v}else if(a=='rx'){S.rest=0;$('#rest').style.display='none'}else if(a=='csv'){csv();return}else if(a=='exp'){expJson();return}else if(a=='sel'){S.sel=v}
+else if(a=='rd'){S.rd=v;S.pw=0}
+else if(a=='pu'||a=='pd'){const rd=S.rd||'U1';editPlan(curPW(),ds=>{const x=ds[rd].ex,k=a=='pu'?i-1:i+1;if(k<0||k>=x.length)return;[x[i],x[k]]=[x[k],x[i]]})}
+else if(a=='px'){const rd=S.rd||'U1',pw=curPW();if(PD(pw)[rd].ex.length>1&&confirm('¿Quitar este ejercicio desde la semana '+pw+'?'))editPlan(pw,ds=>ds[rd].ex.splice(i,1))}
+else if(a=='padd'){const rd=S.rd||'U1';editPlan(curPW(),ds=>ds[rd].ex.push({n:'Nuevo ejercicio',s:3,a:8,b:12}))}
+else if(a=='pundo'){plan.versions=plan.versions.filter(x=>x.from!=+v);plan.u=Date.now();persist();syncSoon()}else if(a=='savekey'){saveKey();return}else if(a=='login'){doLogin();return}else if(a=='logout'){doLogout();return}else if(a=='sync'){syncNow();return}else if(a=='imp'){$('#impf').click();return}
 else if(a=='more'){S.open[i]=!S.open[i]}
 else if(a=='add')mut(i,e=>e.sets.push({kg:e.sets.length?e.sets[e.sets.length-1].kg:null,r:null,ok:false}));
 else if(a=='del')mut(i,e=>e.sets.pop());
@@ -125,6 +147,8 @@ document.addEventListener('change',ev=>{const t=ev.target,f=t.dataset.f;if(!f)re
 if(f=='imp'){importFile(t.files[0]);t.value='';return}
 if(f=='sel'){S.sel=t.value;render();return}
 if(f=='date'){const k=key(S.w,S.d),doc=logs[k]?JSON.parse(JSON.stringify(logs[k])):{w:S.w,d:S.d,ex:{}};doc.date=t.value;doc.u=Date.now();logs[k]=doc;sched(k);return}
+if(f=='pw'){S.pw=+t.value;render();return}
+if(f=='pn'||f=='ps'||f=='pa'||f=='pb'){const rd=S.rd||'U1',ix=+t.dataset.i,val=t.value;editPlan(curPW(),ds=>{const e=ds[rd].ex[ix];if(f=='pn'){e.n=val.trim()||e.n;if(plan.list&&!plan.list.includes(e.n))plan.list.push(e.n)}else{const k=f=='ps'?'s':f,n=Math.max(1,Math.min(f=='ps'?10:60,parseInt(val)||e[k]));if(f=='ps')e.s=n;else if(f=='pa'){e.a=n;if(e.b<n)e.b=n}else e.b=Math.max(n,e.a)}});render();return}
 const i=+t.dataset.i,j=+t.dataset.j;
 if(f=='kg')mut(i,e=>e.sets[j].kg=num(t.value));else if(f=='r')mut(i,e=>e.sets[j].r=num(t.value));
 else if(f=='n')mut(i,(e,d)=>{e.n=t.value.trim()||e.p});else mut(i,e=>{e[f]=t.value});
@@ -144,7 +168,7 @@ for(const r of r1.data){R[r.key]=r.updated_ms;const l=logs[r.key];if(!l||r.updat
 const up=Object.entries(logs).filter(([k,v])=>(v.u||0)>(R[k]===undefined?-1:R[k])).map(([k,v])=>({user_id:USER.id,key:k,week:v.w,day:v.d,date:v.date||null,data:v,updated_ms:v.u||0}));
 if(up.length){const r2=await sb.from('sessions').upsert(up,{onConflict:'user_id,key'});if(r2.error)throw r2.error;up.forEach(x=>R[x.key]=x.updated_ms)}
 const r3=await sb.from('plan').select('data').maybeSingle();if(r3.error)throw r3.error;
-if(r3.data&&r3.data.data&&r3.data.data.days)plan=r3.data.data;else{const r4=await sb.from('plan').upsert({user_id:USER.id,data:plan});if(r4.error)throw r4.error}
+const rp=r3.data&&r3.data.data;if(rp&&(rp.days||rp.versions)&&(rp.u||0)>=(plan.u||0))plan=normPlan(rp);else{const r4=await sb.from('plan').upsert({user_id:USER.id,data:plan});if(r4.error)throw r4.error}
 if(!S.touched)[S.w,S.d]=nextPos();persist();setSt('☁ sincronizado '+new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}))}
 catch(e){console.error(e);setSt('⚠ '+((e&&(e.message||e.details||e.hint||e.code))||'sin sincronizar'))}
 syncing=false;if(again){again=false;syncSoon()}}
@@ -156,8 +180,8 @@ try{localStorage.setItem('rutina_key',k)}catch(e){}location.reload()}
 function loginHtml(){return`<div class="card"><b>Entrar</b><p class="mut">Usuario que creaste en tu proyecto de Supabase.</p><input class="f" id="em" type="email" autocomplete="username" placeholder="Email"><input class="f" id="pw" type="password" autocomplete="current-password" placeholder="Contraseña"><button data-a="login" class="on" style="width:100%;margin-top:10px">Entrar</button><p class="mut" style="color:var(--bad)">${esc(S.lerr||'')}</p></div>`}
 async function doLogin(){const r=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(r.error){S.lerr=r.error.message;render();return}S.lerr='';if(document.activeElement)document.activeElement.blur()}
 async function doLogout(){await syncNow();if(S.sy&&S.sy[0]!=='☁'&&!confirm('Hay cambios sin sincronizar que se perderían. ¿Cerrar sesión igual?'))return;await sb.auth.signOut();localStorage.removeItem(KEY);location.reload()}
-(async function(){try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.plan){plan=r.plan;logs=r.logs||{}}}catch(e){}
-if(!plan){plan=SEED.plan;logs=SEED.logs;persist()}gotLogs=true;
+(async function(){try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.plan){plan=normPlan(r.plan);logs=r.logs||{}}}catch(e){}
+if(!plan){plan=normPlan(SEED.plan);logs=SEED.logs;persist()}gotLogs=true;
 if(SBON){sb=window.supabase.createClient(SB_URL,SB_KEY);const g=await sb.auth.getSession();USER=g.data.session?g.data.session.user:null;
 sb.auth.onAuthStateChange((ev,s)=>{const had=!!USER;USER=s?s.user:null;if(USER&&!had){render();syncNow()}if(!USER&&had)render()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncSoon()});window.addEventListener('online',syncSoon);if(USER)syncNow()}
