@@ -43,6 +43,13 @@ select{width:100%;height:42px;border:1px solid var(--line);background:var(--card
 .lb{font-size:11px;line-height:1.15;text-align:center;color:var(--mut)}.set.up .lb{color:var(--ok)}.set.dn .lb{color:var(--bad)}.set.nw .lb{color:var(--acc)}
 .tag.warn{background:var(--warnbg);color:var(--warn)}.big.warn{color:var(--warn)}
 .rir{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}.rir button{min-height:34px;min-width:40px;padding:0 8px}button.lb{border:0;background:transparent;min-height:46px;padding:0;width:100%}
+.tabs button{font-size:13.5px;padding:0 4px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.ch0{text-align:center;font-size:11px;color:var(--mut)}
+.day{min-height:56px;padding:3px 1px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px}
+.day.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.day.td span:first-child{font-weight:800;color:var(--acc)}
+.k{display:inline-block;font-size:10px;line-height:1;padding:2px 4px;border-radius:5px;font-weight:600}
+.k.ok{background:var(--okbg);color:var(--ok)}.k.warn{background:var(--warnbg);color:var(--warn)}.k.pl{border:1px dashed var(--acc);color:var(--acc)}.k.dn{background:var(--badbg);color:var(--bad)}
+.pr{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}.pr select{width:60%}
 </style></head><body>
 <div id="app"><p class="mut">Cargando…</p></div><div id="rest"><span id="rt"></span><button data-a="rx">Listo</button></div>
 <script>
@@ -72,14 +79,18 @@ function re(s){return s.r+(s.x||0)}
 function rmBest(sets,name){let b={rm:0,r:0};for(const s of sets||[])if(s.ok&&s.kg!=null&&s.r){const r=re(s),x=rmSet(s.kg,r,name);if(x>b.rm)b={rm:x,r:r}}return b}
 const rmOf=(sets,name)=>rmBest(sets,name).rm;
 const fmt=sets=>(sets||[]).filter(s=>s.ok&&(s.kg!=null||s.r!=null)).map(s=>(s.kg==null?'–':f1(s.kg))+'×'+(s.r==null?'–':s.r)+(s.x!=null?' @'+s.x:'')).join(' / ');
-function allEntries(){const o=[];for(const s of Object.values(logs))for(const[i,e]of Object.entries(s.ex||{}))o.push(Object.assign({w:s.w,d:s.d,date:s.date,i:+i},e));return o}
+function allEntries(){const o=[];for(const s of Object.values(logs))for(const[i,e]of Object.entries(s.ex||{}))o.push(Object.assign({w:s.w,d:s.d,date:sdate(s),i:+i},e));return o}
 function prevOf(name,w){let b=null;for(const e of allEntries())if(e.n===name&&e.w<w&&e.sets&&e.sets.some(s=>s.ok)&&(!b||e.w>b.w))b=e;return b}
 function sugg(sets,a,b){const c=(sets||[]).filter(s=>s.ok&&s.r);if(!c.length)return'';if(c.every(s=>s.r>=b))return'↑ Subir peso';if(c.some(s=>s.r<a))return'↓ Bajar peso';return'+ Sumar reps'}
 function estado(sets,pv,a,swap){const c=(sets||[]).filter(s=>s.ok&&s.kg!=null&&s.r);if(!c.length)return null;if(c.some(s=>s.r<a))return['▼ Bajo rango','bad'];if(!pv)return[swap?'● Nuevo':'● Inicio',''];
 const p=pv.sets.filter(s=>s.ok&&s.kg!=null&&s.r);let up=0,dn=0;c.forEach((s,j)=>{const q=p[j]||p[p.length-1];if(!q)return;const d=(s.kg-q.kg)||(s.r-q.r);if(d>0)up++;else if(d<0)dn++});
 return up&&!dn?['▲ Progresó','ok']:dn&&!up?['▼ Empeoró','bad']:up&&dn?['≈ Mixto','']:['= Mantuvo','warn']}
 const filled=s=>!!s&&Object.values(s.ex||{}).some(e=>(e.sets||[]).some(x=>x.ok)||e.v);
-function dayDone(w,d){const s=logs[key(w,d)];if(!s||!s.ex)return false;const dd=PD(w)[d];if(dd.free)return Object.values(s.ex).some(e=>e.v);return dd.ex.every((e,i)=>{const en=s.ex[i];return en&&(en.sets||[]).some(x=>x.ok)})}
+const pad2=n=>String(n).padStart(2,'0'),cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const isoMs=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())};
+const sdate=s=>s.date||(s.u?isoMs(s.u):null);
+function docDone(w,d,doc){if(!doc||!doc.ex)return false;const dd=PD(w)[d];if(dd.free)return Object.values(doc.ex).some(e=>e.v);return dd.ex.every((e,i)=>{const en=doc.ex[i];return en&&(en.sets||[]).some(x=>x.ok)})}
+function dayDone(w,d){return docDone(w,d,logs[key(w,d)])}
 function nextPos(){let W=0,Wu=0,mu=0;for(const s of Object.values(logs))if(filled(s)){if(s.w>W)W=s.w;if((s.u||0)>mu){mu=s.u;Wu=s.w}}if(mu>0)W=Wu;if(!W)return[1,plan.order[0]];let last=null,first=null;for(const d of plan.order){if(filled(logs[key(W,d)])&&!first)first=d;if(dayDone(W,d))last=d}return[W,last||first]}
 function sched(){persist();syncSoon()}
 function normPlan(p){if(!p.versions){p.versions=[{from:1,days:p.days}];delete p.days}p.versions.sort((a,b)=>a.from-b.from);return p}
@@ -90,8 +101,8 @@ plan.versions=plan.versions.filter(x=>x.from<w).concat([cur]);fn(cur.days);plan.
 function viewDay(){const dd=PD(S.w)[S.d],s=logs[key(S.w,S.d)];return dd.ex.map((e,i)=>{const en=s&&s.ex&&s.ex[i];const name=(en&&en.n)||e.n;let pv=null,sets=null;
 if(!dd.free){pv=prevOf(name,S.w);sets=((en&&en.sets)||[]).map(x=>Object.assign({},x));const ps=pv?pv.sets.filter(x=>x.ok):[];while(sets.length<e.s){const q=ps[sets.length]||ps[ps.length-1];sets.push({kg:q?q.kg:null,r:q?q.r:null,ok:false})}}
 return{i,e,en,name,pv,sets}})}
-function mut(i,fn){const dd=PD(S.w)[S.d],k=key(S.w,S.d),v=viewDay()[i];const doc=logs[k]?JSON.parse(JSON.stringify(logs[k])):{w:S.w,d:S.d,date:today(),ex:{}};doc.ex=doc.ex||{};
-const en=doc.ex[i]||{p:v.e.n,n:v.name};if(!dd.free)en.sets=v.sets;fn(en,doc);doc.ex[i]=en;if(!doc.date)doc.date=today();doc.u=Date.now();logs[k]=doc;sched(k)}
+function mut(i,fn){const dd=PD(S.w)[S.d],k=key(S.w,S.d),v=viewDay()[i];const doc=logs[k]?JSON.parse(JSON.stringify(logs[k])):{w:S.w,d:S.d,date:null,ex:{}};doc.ex=doc.ex||{};
+const en=doc.ex[i]||{p:v.e.n,n:v.name};if(!dd.free)en.sets=v.sets;const was=docDone(S.w,S.d,logs[k]);fn(en,doc);doc.ex[i]=en;if(!doc.dm&&!was&&docDone(S.w,S.d,doc))doc.date=today();doc.u=Date.now();logs[k]=doc;sched(k)}
 function cmpSet(s,q,name){const a=rmSet(s.kg,re(s),name),b=rmSet(q.kg,re(q),name);if(a>0&&b>0)return st((a/b-1)*100);const d=(s.kg-q.kg)||(s.r-q.r);return d>0?'up':d<0?'dn':'eq'}
 function card(v){const e=v.e,i=v.i,dd=PD(S.w)[S.d];
 if(dd.free)return`<div class="card"><b>${esc(e.n)}</b><input class="f" data-f="n" data-i="${i}" value="${esc(v.name===e.n?'':v.name)}" placeholder="Tipo / ejercicio"><div class="row2"><input class="f" data-f="v" data-i="${i}" value="${esc(v.en&&v.en.v)}" placeholder="Min / series"><input class="f" data-f="note" data-i="${i}" value="${esc(v.en&&v.en.note)}" placeholder="Notas"></div></div>`;
@@ -148,9 +159,31 @@ ${filled(logs[key(pw,rd)])?'<p class="mut" style="color:var(--bad)">Ya cargaste 
 ${dd.ex.map((e,i)=>`<div class="card"><input class="f" style="margin-top:0" list="exl2" data-f="pn" data-i="${i}" value="${esc(e.n)}"><div class="row3"><div><div class="mut">Series</div><input class="f" inputmode="numeric" data-f="ps" data-i="${i}" value="${e.s}"></div><div><div class="mut">Reps mín</div><input class="f" inputmode="numeric" data-f="pa" data-i="${i}" value="${e.a}"></div><div><div class="mut">Reps máx</div><input class="f" inputmode="numeric" data-f="pb" data-i="${i}" value="${e.b}"></div></div><div class="mut" style="margin-top:8px">Grupo muscular</div><select data-f="pg" data-i="${i}">${GROUPS.map(g=>`<option ${groupOf(e.n)==g?'selected':''}>${g}</option>`).join('')}</select><div class="mini"><button data-a="pu" data-i="${i}">↑</button><button data-a="pd" data-i="${i}">↓</button><button data-a="px" data-i="${i}">Quitar</button></div></div>`).join('')}
 <button data-a="padd" style="width:100%;margin-bottom:10px">+ Agregar ejercicio</button><datalist id="exl2">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
 ${vs.length?`<div class="card"><b>Cambios guardados</b>${vs.map(v=>`<div class="h" style="margin-top:8px"><span>Desde la semana ${v.from}</span><button data-a="pundo" data-v="${v.from}">Deshacer</button></div>`).join('')}</div>`:''}`}
+function touchPlan(){plan.u=Date.now();persist();syncSoon()}
+function byDate(){const m={};for(const s of Object.values(logs)){if(!filled(s))continue;const x=sdate(s);if(!x)continue;(m[x]=m[x]||[]).push(s)}return m}
+function wkFor(d){for(let w=1;w<=12;w++)if(!filled(logs[key(w,d)]))return w;return 12}
+function sessSummary(s){let up=0,eq=0,dn=0,n=0;for(const e of Object.values(s.ex||{})){if(!e.sets||!e.sets.some(x=>x.ok))continue;n+=e.sets.filter(x=>x.ok).length;const r=estado(e.sets,prevOf(e.n,s.w),rangeOf(e.p),e.n!==e.p);if(!r)continue;if(r[1]=='ok')up++;else if(r[1]=='bad')dn++;else if(r[1]=='warn')eq++}return{up,eq,dn,n}}
+function calendar(){const td=today(),cm=S.cm||td.slice(0,7),[Y,M0]=cm.split('-').map(Number),M=M0-1,bd=byDate(),sch=plan.sch||{},pat=plan.pat||{};if(!S.cd)S.cd=td;
+const off=(new Date(Y,M,1).getDay()+6)%7,dim=new Date(Y,M+1,0).getDate(),cells=Math.ceil((off+dim)/7)*7;let g='';
+for(const h of['L','M','X','J','V','S','D'])g+=`<div class="ch0">${h}</div>`;
+for(let c=0;c<cells;c++){const n=c-off+1;if(n<1||n>dim){g+='<div></div>';continue}const iso=Y+'-'+pad2(M0)+'-'+pad2(n),ss=bd[iso]||[],pl=sch[iso];let ch='';
+ss.slice(0,2).forEach(s=>{ch+=`<span class="k ${docDone(s.w,s.d,s)?'ok':'warn'}">${s.d}</span>`});if(pl&&!ss.length)ch+=`<span class="k ${iso<td?'dn':'pl'}">${pl}</span>`;
+g+=`<button class="day ${iso==S.cd?'sel':''} ${iso==td?'td':''}" data-a="cd" data-v="${iso}"><span>${n}</span>${ch}</button>`}
+const md=Object.keys(bd).filter(x=>x.startsWith(cm)).length,pls=Object.keys(sch).filter(x=>x.startsWith(cm)&&x<=td),cum=pls.filter(x=>bd[x]).length;
+const sel=S.cd,ss=bd[sel]||[],pl=sch[sel];
+let det=`<div class="card"><b>${esc(cap(new Date(sel+'T00:00').toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})))}</b>`;
+ss.forEach(s=>{const r=sessSummary(s);det+=`<div class="h" style="margin-top:10px"><div><b>${esc(PD(s.w)[s.d].name)}</b> <span class="mut">Semana ${s.w} · ${r.n} series${docDone(s.w,s.d,s)?'':' (incompleto)'}</span><div><span class="tag ok">▲ ${r.up}</span><span class="tag warn">= ${r.eq}</span><span class="tag bad">▼ ${r.dn}</span></div></div><button data-a="open" data-v="${s.w}|${s.d}">Abrir</button></div>`});
+if(pl)det+=`<div class="h" style="margin-top:10px"><span>Programado: <b>${esc(LD()[pl].name)}</b></span><span><button data-a="open" data-v="${wkFor(pl)}|${pl}">Entrenar</button> <button data-a="sch" data-v="">Quitar</button></span></div>`;
+det+=`<div class="mut" style="margin-top:10px">Programar este día</div><div class="chips">${plan.order.map(d=>`<button data-a="sch" data-v="${d}" class="${pl==d?'on':''}">${esc(LD()[d].name)}</button>`).join('')}</div></div>`;
+const opts=x=>'<option value="">—</option>'+plan.order.map(d=>`<option value="${d}" ${x==d?'selected':''}>${esc(LD()[d].name)}</option>`).join('');
+const wd=[['1','Lunes'],['2','Martes'],['3','Miércoles'],['4','Jueves'],['5','Viernes'],['6','Sábado'],['0','Domingo']];
+return`<div class="card"><div class="h"><button data-a="cm" data-v="-1">◀</button><b>${esc(cap(new Date(Y,M,1).toLocaleDateString('es-AR',{month:'long',year:'numeric'})))}</b><button data-a="cm" data-v="1">▶</button></div>
+<div class="mut" style="text-align:center;margin:6px 0">Entrenaste ${md} ${md==1?'día':'días'}${pls.length?' · cumpliste '+cum+' de '+pls.length+' programados':''}</div><div class="cal">${g}</div>
+<div class="mut" style="margin-top:8px"><span class="k ok">U1</span> completo · <span class="k warn">U1</span> incompleto · <span class="k pl">U1</span> programado · <span class="k dn">U1</span> programado y no entrenado</div><button data-a="cm" data-v="0" style="margin-top:8px">Ir a hoy</button></div>
+${det}<div class="card"><b>Semana tipo</b><p class="mut">Elegí qué entrenás cada día y aplicalo a las próximas 4 semanas.</p>${wd.map(([k,n])=>`<div class="pr"><span>${n}</span><select data-f="pat" data-v="${k}">${opts(pat[k])}</select></div>`).join('')}<div class="row2" style="margin-top:10px"><button data-a="papply">Aplicar a 4 semanas</button><button data-a="pclear">Borrar programado desde hoy</button></div></div>`}
 function render(){const a=$('#app');if(SB_URL&&!SB_KEY){a.innerHTML=keyHtml();return}if(SBON&&!USER){a.innerHTML=loginHtml();return}if(!db&&window.__nodb){a.innerHTML='<p class="mut">No se pudo conectar la base de datos. Abrí esta página desde claude.ai para que se guarden y sincronicen los datos.</p>';return}
 if(!plan){a.innerHTML=`<p class="mut">${S.nop?'Todavía no hay plan cargado.':'Cargando…'}</p>`;return}
-a.innerHTML=(S.nostore?'<p class="mut" style="color:var(--bad)">Este navegador no permite guardar datos: no se va a conservar nada. Probá fuera de modo privado.</p>':'')+`<div class="mut" style="text-align:right;margin:0 2px 4px">${S.sy||(SBON?'':'Solo local')}</div><div class="tabs"><button data-a="t" data-v="hoy" class="${S.tab=='hoy'?'on':''}">Hoy</button><button data-a="t" data-v="ana" class="${S.tab=='ana'?'on':''}">Análisis</button><button data-a="t" data-v="rut" class="${S.tab=='rut'?'on':''}">Rutina</button></div>`+(S.tab=='hoy'?hoy():S.tab=='rut'?rutina():analisis())}
+a.innerHTML=(S.nostore?'<p class="mut" style="color:var(--bad)">Este navegador no permite guardar datos: no se va a conservar nada. Probá fuera de modo privado.</p>':'')+`<div class="mut" style="text-align:right;margin:0 2px 4px">${S.sy||(SBON?'':'Solo local')}</div><div class="tabs"><button data-a="t" data-v="hoy" class="${S.tab=='hoy'?'on':''}">Hoy</button><button data-a="t" data-v="ana" class="${S.tab=='ana'?'on':''}">Análisis</button><button data-a="t" data-v="rut" class="${S.tab=='rut'?'on':''}">Rutina</button><button data-a="t" data-v="cal" class="${S.tab=='cal'?'on':''}">Calendario</button></div>`+(S.tab=='hoy'?hoy():S.tab=='rut'?rutina():S.tab=='cal'?calendar():analisis())}
 function tick(){const l=Math.ceil((S.rest-Date.now())/1000),r=$('#rest');if(l<=0){r.style.display='none';return}r.style.display='flex';$('#rt').textContent='Descanso '+Math.floor(l/60)+':'+String(l%60).padStart(2,'0')}
 setInterval(()=>{if(S.rest)tick()},500);
 function dl(n,x,ty){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:ty}));a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
@@ -161,6 +194,12 @@ allEntries().sort((a,b)=>a.w-b.w||plan.order.indexOf(a.d)-plan.order.indexOf(b.d
 dl('entrenamiento.csv','\ufeff'+o.join('\n'),'text/csv')}
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;S.touched=1;const a=b.dataset.a,i=+b.dataset.i,j=+b.dataset.j,v=b.dataset.v;
 if(a=='t'){S.tab=v}else if(a=='w'){S.w=+v;S.ro={}}else if(a=='d'){S.d=v;S.ro={}}else if(a=='rx'){S.rest=0;$('#rest').style.display='none'}else if(a=='csv'){csv();return}else if(a=='exp'){expJson();return}else if(a=='sel'){S.sel=v}
+else if(a=='cd'){S.cd=v}
+else if(a=='cm'){if(+v==0){S.cm=null;S.cd=today()}else{const[y,m]=(S.cm||today().slice(0,7)).split('-').map(Number),d=new Date(y,m-1+(+v),1);S.cm=d.getFullYear()+'-'+pad2(d.getMonth()+1)}}
+else if(a=='open'){const[w,d]=v.split('|');S.tab='hoy';S.w=+w;S.d=d;S.ro={}}
+else if(a=='sch'){plan.sch=plan.sch||{};if(!v||plan.sch[S.cd]==v)delete plan.sch[S.cd];else plan.sch[S.cd]=v;touchPlan()}
+else if(a=='papply'){const pat=plan.pat||{};plan.sch=plan.sch||{};const n0=new Date();for(let k=0;k<28;k++){const d=new Date(n0.getFullYear(),n0.getMonth(),n0.getDate()+k),iso=isoMs(d.getTime()),c=pat[d.getDay()];if(c&&!plan.sch[iso])plan.sch[iso]=c}touchPlan()}
+else if(a=='pclear'){const td=today();for(const k of Object.keys(plan.sch||{}))if(k>=td)delete plan.sch[k];touchPlan()}
 else if(a=='ro'){S.ro=S.ro||{};S.ro[i+'-'+j]=!S.ro[i+'-'+j]}
 else if(a=='rir')mut(i,e=>{const s=e.sets[j],n=+v;if(s.x===n)delete s.x;else s.x=n})
 else if(a=='rd'){S.rd=v;S.pw=0}
@@ -178,9 +217,10 @@ render()});
 document.addEventListener('change',ev=>{const t=ev.target,f=t.dataset.f;if(!f)return;
 if(f=='imp'){importFile(t.files[0]);t.value='';return}
 if(f=='sel'){S.sel=t.value;render();return}
-if(f=='date'){const k=key(S.w,S.d),doc=logs[k]?JSON.parse(JSON.stringify(logs[k])):{w:S.w,d:S.d,ex:{}};doc.date=t.value;doc.u=Date.now();logs[k]=doc;sched(k);return}
+if(f=='date'){const k=key(S.w,S.d),doc=logs[k]?JSON.parse(JSON.stringify(logs[k])):{w:S.w,d:S.d,ex:{}};doc.date=t.value||null;doc.dm=!!t.value;doc.u=Date.now();logs[k]=doc;sched(k);return}
 if(f=='cfgrm'||f=='cfgbw'){plan.cfg=plan.cfg||{};if(f=='cfgrm')plan.cfg.rm=t.value;else plan.cfg.bw=num(t.value)||null;plan.u=Date.now();persist();syncSoon();render();return}
 if(f=='pg'){const rd=S.rd||'U1',nm=PD(curPW())[rd].ex[+t.dataset.i].n;plan.groups=plan.groups||{};plan.groups[nm]=t.value;plan.u=Date.now();persist();syncSoon();render();return}
+if(f=='pat'){plan.pat=plan.pat||{};if(t.value)plan.pat[t.dataset.v]=t.value;else delete plan.pat[t.dataset.v];touchPlan();render();return}
 if(f=='pw'){S.pw=+t.value;render();return}
 if(f=='pn'||f=='ps'||f=='pa'||f=='pb'){const rd=S.rd||'U1',ix=+t.dataset.i,val=t.value;editPlan(curPW(),ds=>{const e=ds[rd].ex[ix];if(f=='pn'){e.n=val.trim()||e.n;if(plan.list&&!plan.list.includes(e.n))plan.list.push(e.n)}else{const k=f=='ps'?'s':f,n=Math.max(1,Math.min(f=='ps'?10:60,parseInt(val)||e[k]));if(f=='ps')e.s=n;else if(f=='pa'){e.a=n;if(e.b<n)e.b=n}else e.b=Math.max(n,e.a)}});render();return}
 const i=+t.dataset.i,j=+t.dataset.j;
